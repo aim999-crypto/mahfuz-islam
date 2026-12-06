@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>mahfuz / admin</title>
+<style>
+:root{--bg:#050505;--fg:#F1F0EC;--mu:#999;--ln:#292929;--serif:Georgia,serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:400 13px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:clamp(16px,3vw,40px);-webkit-font-smoothing:antialiased}
+h1{font-size:clamp(26px,4vw,46px);font-weight:300;letter-spacing:-.05em;line-height:1}
+h2{font-size:11px;font-weight:400;letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin:36px 0 12px}
+.mu{color:var(--mu)}.ps{font-family:var(--serif);font-style:italic;color:#b9b8b3;font-size:14px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:1px solid var(--ln);padding-bottom:18px}
+button,input,textarea,select{font:inherit;color:var(--fg);background:transparent;border:0;border-bottom:1px solid var(--ln);padding:8px 0;outline:0;border-radius:0}
+input,textarea,select{width:100%}select option{background:#111}
+input:focus,textarea:focus{border-color:var(--fg)}
+button{cursor:pointer;font-size:10px;letter-spacing:.05em;text-transform:uppercase;padding:4px 0;margin-right:14px}
+button::before{content:"[ "}button::after{content:" ]"}button:hover{color:var(--mu)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--ln);border:1px solid var(--ln)}
+.cards div{background:var(--bg);padding:16px}.cards b{display:block;font-size:clamp(30px,4vw,54px);font-weight:300;letter-spacing:-.05em;line-height:1.1}
+.bar{display:grid;grid-template-columns:24px 1fr 30px;gap:10px;align-items:center;margin:5px 0;font-size:11px}.bar i{display:block;height:6px;background:var(--fg)}
+.row{border-bottom:1px solid var(--ln);padding:14px 4px}.row .t{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.tag{font-size:9px;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--ln);padding:1px 6px}.tag.pending{border-color:var(--fg)}
+.login{max-width:320px;margin:20vh auto 0;display:grid;gap:16px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:18px 30px;max-width:760px}
+label{display:grid;gap:0;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}label input{color:var(--fg);text-transform:none;letter-spacing:0;font-size:13px}
+@media(max-width:700px){.cards{grid-template-columns:1fr 1fr}.g2{grid-template-columns:1fr}}
+</style></head><body><div id="app"></div>
+<script>
+const $=(s,r=document)=>r.querySelector(s),app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tok=sessionStorage.t||'',D=null,filter='all';
+async function api(p,m='GET',b){const r=await fetch('/api/'+p,{method:m,headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});const d=await r.json().catch(()=>({}));if(r.status===401&&p!=='login'){logout();throw d}if(!r.ok)throw d;return d}
+function logout(){sessionStorage.removeItem('t');tok='';login()}
+function login(msg=''){app.innerHTML=`<form class="login" id="lf"><h1>mahfuz</h1><p class="ps">Admin sign in</p><input type="password" id="pw" placeholder="Password" autocomplete="current-password" required autofocus><button>Sign in</button><p class="ps" id="lm">${msg}</p></form>`;
+ $('#lf').onsubmit=async e=>{e.preventDefault();$('#lm').textContent='Checking...';try{const d=await api('login','POST',{password:$('#pw').value});tok=d.token;sessionStorage.t=tok;load()}catch(x){$('#lm').textContent=x.error||'Backend not reachable. Deploy to Netlify first.'}}}
+async function load(){try{D=await api('admin/data');draw()}catch(e){if(tok)app.innerHTML='<p class="ps">Could not load data.</p>'}}
+function draw(){
+ const c=D.comments,ap=c.filter(x=>x.status==='approved'),pe=c.filter(x=>x.status==='pending').length,avg=ap.length?(ap.reduce((s,x)=>s+x.rating,0)/ap.length).toFixed(1):'-';
+ const dist=[5,4,3,2,1].map(n=>[n,ap.filter(x=>x.rating===n).length]),mx=Math.max(1,...dist.map(d=>d[1]));
+ const list=c.filter(x=>filter==='all'||x.status===filter);
+ const S=D.settings.social||{};
+ app.innerHTML=`<header><div><h1>mahfuz</h1><p class="ps">Admin dashboard</p></div><div><button id="rf">Refresh</button><button id="ex">Export</button><button id="lo">Sign out</button></div></header>
+ <h2>Overview</h2><div class="cards"><div>Page views<b>${D.views}</b></div><div>Comments<b>${c.length}</b></div><div>Awaiting approval<b>${pe}</b></div><div>Average rating<b>${avg}</b></div></div>
+ <h2>Rating spread</h2>${dist.map(([n,v])=>`<div class="bar"><span>${n}</span><i style="width:${v/mx*100}%"></i><span class="mu">${v}</span></div>`).join('')}
+ <h2>Comments</h2><select id="fl" style="max-width:200px;margin-bottom:8px">${['all','pending','approved','hidden'].map(f=>`<option ${f===filter?'selected':''}>${f}</option>`).join('')}</select>
+ ${list.length?list.map(x=>`<div class="row" data-id="${x.id}"><div class="t"><b>${esc(x.name)}</b><span>${'*'.repeat(x.rating)}<span class="mu">${'*'.repeat(5-x.rating)}</span> ${x.rating}/5</span><span class="tag ${x.status}">${x.status}</span><span class="mu">${new Date(x.date).toLocaleString()}</span></div><p>${esc(x.msg)}</p>${x.reply?`<p class="ps">Reply: ${esc(x.reply)}</p>`:''}
+ <div style="margin-top:8px"><button data-a="approved">Approve</button><button data-a="hidden">Hide</button><button data-a="reply">Reply</button><button data-a="del">Delete</button></div></div>`).join(''):'<p class="ps">Nothing here yet.</p>'}
+ <h2>Settings</h2><form id="sf"><div class="g2">${['instagram','tiktok','facebook','telegram','whatsapp'].map(k=>`<label>${k} link<input name="${k}" value="${esc(S[k]||'')}" placeholder="https://..."></label>`).join('')}</div>
+ <p style="margin:18px 0"><label style="display:flex;gap:10px;align-items:center;grid-auto-flow:column;justify-content:start"><input type="checkbox" name="moderate" style="width:auto" ${D.settings.moderate?'checked':''}>Approve new comments before they go public</label></p><button>Save settings</button><span class="ps" id="sm"></span></form>`;
+ $('#lo').onclick=logout;$('#rf').onclick=load;$('#fl').onchange=e=>{filter=e.target.value;draw()};
+ $('#ex').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D,null,2)],{type:'application/json'}));a.download='mahfuz-data.json';a.click()};
+ app.querySelectorAll('.row button').forEach(b=>b.onclick=async()=>{const id=b.closest('.row').dataset.id,a=b.dataset.a;try{
+  if(a==='del'){if(!confirm('Delete this comment for good?'))return;await api('admin/comments/'+id,'DELETE')}
+  else if(a==='reply'){const cur=D.comments.find(x=>x.id===id).reply,r=prompt('Public reply (leave empty to remove):',cur||'');if(r===null)return;await api('admin/comments/'+id,'PATCH',{reply:r})}
+  else await api('admin/comments/'+id,'PATCH',{status:a});load()}catch(x){alert(x.error||'Failed')}});
+ $('#sf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),social={};['instagram','tiktok','facebook','telegram','whatsapp'].forEach(k=>social[k]=f.get(k)||'');try{D.settings=await api('admin/settings','PUT',{social,moderate:f.get('moderate')==='on'});$('#sm').textContent=' Saved.'}catch(x){$('#sm').textContent=' '+(x.error||'Failed')}}}
+tok?load():login();
+</script></body></html>
